@@ -98,12 +98,22 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
 .steps li b { font-weight: 700; }
 .steps p { margin: 12px 0 0; font-size: 0.85rem; color: var(--muted); }
 
-/* Theater mode */
-.player.theater { position: fixed; inset: 0; z-index: 20; border-radius: 0; border: 0; background: var(--screen); color: #e6ebf2;
-  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
-.player.theater .screen { flex: 1; aspect-ratio: auto; min-height: 0; }
-.player.theater .controls { --ink: #e6ebf2; --muted: #95a0b1; --line: #2a3446; color: #e6ebf2; }
-.player.theater .vol, .player.theater .resume { display: none; }
+/* Theater mode: video fills the screen, controls float over the bottom and fade while playing */
+.speedcycle { display: none; }
+.player.theater { position: fixed; inset: 0; z-index: 20; border-radius: 0; border: 0; background: #000; overflow: hidden; }
+.player.theater .screen { position: absolute; inset: 0; aspect-ratio: auto; background: #000; }
+.player.theater video { position: absolute; inset: 0; }
+.player.theater .controls { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; gap: 8px;
+  padding-top: 48px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.85) 45%);
+  --ink: #f1f4f9; --muted: #b7c0ce; --line: rgba(255,255,255,0.28); color: #f1f4f9; transition: opacity 0.25s; }
+.player.theater.idle .controls { opacity: 0; pointer-events: none; }
+.player.theater .vol, .player.theater .resume, .player.theater #speeds, .player.theater #changeBtn, .player.theater .msg { display: none !important; }
+.player.theater .speedcycle { display: inline-block; }
+.player.theater .btn.big { width: 54px; height: 54px; }
+.player.theater .name { font-size: 0.85rem; }
+html.fs-lock, html.fs-lock body { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -161,6 +171,7 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
 
       <div class="row">
         <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
+        <button id="speedCycle" class="chip speedcycle" type="button" aria-label="Change speed">1×</button>
         <button id="theater" class="chip" type="button" disabled>Full screen</button>
       </div>
 
@@ -246,7 +257,8 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
     url = URL.createObjectURL(file);
     key = file.name + "|" + file.size;
     vid.src = url;
-    vid.playbackRate = store.get("speed") || 1;
+    const sp = store.get("speed") || 1;
+    vid.defaultPlaybackRate = sp; vid.playbackRate = sp;
     $("name").textContent = file.name;
     $("empty").hidden = true;
     $("changeBtn").hidden = false;
@@ -276,7 +288,16 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
     vid.play().then(() => say("")).catch(() => say("The video couldn't start. Try tapping play again, or pick the file again."));
   }
   $("play").addEventListener("click", () => (vid.paused ? play() : vid.pause()));
-  vid.addEventListener("click", () => { if (vid.src) (vid.paused ? play() : vid.pause()); });
+  vid.addEventListener("click", () => {
+    if (!vid.src) return;
+    // In full screen, a tap shows or hides the controls; otherwise it plays or pauses.
+    if (isTheater()) {
+      if ($("player").classList.contains("idle")) wake();
+      else { clearTimeout(idleTimer); if (!vid.paused) $("player").classList.add("idle"); }
+      return;
+    }
+    vid.paused ? play() : vid.pause();
+  });
   $("back").addEventListener("click", () => (vid.currentTime = Math.max(0, vid.currentTime - 10)));
   $("fwd").addEventListener("click", () => (vid.currentTime = Math.min(vid.duration || 0, vid.currentTime + 10)));
 
@@ -314,18 +335,47 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
       b.type = "button"; b.className = "chip";
       b.textContent = s + "×";
       b.setAttribute("aria-pressed", String(vid.playbackRate === s));
-      b.onclick = () => { vid.playbackRate = s; store.set("speed", s); renderSpeeds(); };
+      b.onclick = () => setRate(s);
       box.appendChild(b);
     });
+    $("speedCycle").textContent = vid.playbackRate + "×";
   }
+  // Change speed by pausing first: changing it mid-play while audio runs through the
+  // volume boost can glitch on iPhone.
+  function setRate(r) {
+    try { vid.preservesPitch = true; vid.webkitPreservesPitch = true; } catch (e) {}
+    const wasPlaying = !vid.paused && !vid.ended;
+    if (wasPlaying) vid.pause();
+    vid.defaultPlaybackRate = r;
+    vid.playbackRate = r;
+    store.set("speed", r);
+    renderSpeeds();
+    if (wasPlaying) setTimeout(play, 60);
+  }
+  $("speedCycle").addEventListener("click", () => {
+    const i = SPEEDS.indexOf(vid.playbackRate);
+    setRate(SPEEDS[(i + 1) % SPEEDS.length]);
+  });
   vid.addEventListener("ratechange", renderSpeeds);
   renderSpeeds();
 
   /* ---------- full screen (in-page, keeps mix mode) ---------- */
+  let idleTimer = null;
+  const isTheater = () => $("player").classList.contains("theater");
+  function wake() {
+    $("player").classList.remove("idle");
+    clearTimeout(idleTimer);
+    if (isTheater() && !vid.paused) idleTimer = setTimeout(() => $("player").classList.add("idle"), 3000);
+  }
   $("theater").addEventListener("click", () => {
     const on = $("player").classList.toggle("theater");
+    document.documentElement.classList.toggle("fs-lock", on);
     $("theater").textContent = on ? "Exit full screen" : "Full screen";
+    wake();
   });
+  $("player").querySelector(".controls").addEventListener("pointerdown", wake);
+  vid.addEventListener("play", wake);
+  vid.addEventListener("pause", wake);
 
   /* ---------- video volume via Web Audio (opt-in) ---------- */
   const VOL_PRESETS = [["Low", 35], ["Medium", 60], ["High", 80], ["Max", 100]];
@@ -350,7 +400,7 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -26; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
       const makeup = ctx.createGain(); makeup.gain.value = 1.6;
-      const clip = ctx.createWaveShaper(); clip.curve = softClipCurve(); clip.oversample = "2x";
+      const clip = ctx.createWaveShaper(); clip.curve = softClipCurve(); clip.oversample = "none";
       const lim = ctx.createDynamicsCompressor();
       lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.05;
       src.connect(hp).connect(presence).connect(gain).connect(comp).connect(makeup).connect(clip).connect(lim).connect(ctx.destination);
