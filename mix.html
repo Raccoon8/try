@@ -66,17 +66,23 @@ a { color: var(--accent); font-weight: 700; }
   </header>
 
   <section class="card">
-    <h2>Step 1 · Copy the code</h2>
-    <div class="code" id="code"></div>
-    <button class="copy" id="copy" type="button">Copy code</button>
-    <span class="done" id="done" hidden>Copied. Now do step 2.</span>
+    <h2>Step 1 · Copy a code</h2>
+    <p><b>Mix + Boost</b> (recommended). Keeps your music playing and makes the video louder. Each tap turns the video up: 2× → 3× → 4× → back to normal.</p>
+    <div class="code" id="code-boost"></div>
+    <button class="copy" data-code="boost" type="button">Copy Mix + Boost</button>
+    <span class="done" id="done-boost" hidden>Copied. Now do step 2.</span>
+    <p class="muted">If the video goes silent after tapping it, reload the page and use plain Mix mode on that site instead.</p>
+    <p><b>Mix mode</b> only. Keeps your music playing, with no volume change.</p>
+    <div class="code" id="code-mix"></div>
+    <button class="copy" data-code="mix" type="button">Copy Mix mode</button>
+    <span class="done" id="done-mix" hidden>Copied. Now do step 2.</span>
   </section>
 
   <section class="card">
     <h2>Step 2 · Save it as a bookmark</h2>
     <ol>
-      <li>On this page, tap <b>Share → Add Bookmark</b>. Name it <b>Mix mode</b> and tap <b>Save</b>.</li>
-      <li>Tap the <b>Bookmarks</b> button (the open book), then <b>Edit</b>, then tap <b>Mix mode</b>.</li>
+      <li>On this page, tap <b>Share → Add Bookmark</b>. Name it <b>Mix + Boost</b> (or <b>Mix mode</b>) and tap <b>Save</b>.</li>
+      <li>Tap the <b>Bookmarks</b> button (the open book), then <b>Edit</b>, then tap the bookmark you just made.</li>
       <li>Clear the address field, paste the code, and tap <b>Done</b>.</li>
     </ol>
   </section>
@@ -86,27 +92,31 @@ a { color: var(--accent); font-weight: 700; }
     <ol>
       <li>Start your music in Spotify or SoundCloud. Silent switch off.</li>
       <li>Open the website with your video. Don't press play yet.</li>
-      <li>Tap the address bar and tap <b>Mix mode</b> in your bookmarks. You'll see "Mix mode on".</li>
+      <li>Tap the address bar and tap your bookmark. You'll see "Mix mode on".</li>
       <li>Press play. Your music should keep going.</li>
+      <li>With Mix + Boost, tap the bookmark again to turn the video up more.</li>
     </ol>
     <p class="muted">Tap it again whenever the page reloads or you open a new page. Videos embedded from another site, or copy-protected ones like Netflix, may still pause your music.</p>
   </section>
 </div>
 <script>
 (function () {
-  const code = "javascript:(()=>{try{navigator.audioSession.type='ambient';alert('Mix mode on')}catch(e){alert('Mix mode not supported on this page')}})()";
-  const box = document.getElementById("code");
-  box.textContent = code;
-  function selectIt() {
+  const CODES = {
+    mix: "javascript:(()=>{try{navigator.audioSession.type='ambient';alert('Mix mode on')}catch(e){alert('Mix mode not supported on this page')}})()",
+    boost: "javascript:(()=>{var w=window,d=document;try{navigator.audioSession.type='ambient'}catch(e){}var v=d.querySelector('video');if(!v){alert('Mix mode on. No video found to boost yet: open the video, then tap again.');return}try{if(!w.__mx||w.__mx.v!==v){var C=w.AudioContext||w.webkitAudioContext,c=new C(),s=c.createMediaElementSource(v),g=c.createGain(),l=c.createDynamicsCompressor();l.threshold.value=-3;l.knee.value=0;l.ratio.value=20;l.attack.value=.003;l.release.value=.25;s.connect(g).connect(l).connect(c.destination);w.__mx={v:v,c:c,g:g,i:0};v.addEventListener('play',function(){c.resume()})}var m=w.__mx,L=[2,3,4,1];m.g.gain.value=L[m.i];m.i=m.i>2?0:m.i+1;m.c.resume();alert('Mix mode on. Video volume '+m.g.gain.value+'x')}catch(e){alert('Mix mode on. Volume boost does not work on this site.')}})()"
+  };
+  Object.keys(CODES).forEach((k) => { document.getElementById("code-" + k).textContent = CODES[k]; });
+  function selectIt(box) {
     const r = document.createRange(); r.selectNodeContents(box);
     const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
   }
-  document.getElementById("copy").addEventListener("click", () => {
-    const ok = () => { document.getElementById("done").hidden = false; };
+  document.querySelectorAll(".copy").forEach((btn) => btn.addEventListener("click", () => {
+    const k = btn.dataset.code, box = document.getElementById("code-" + k);
+    const ok = () => { document.querySelectorAll(".done").forEach((el) => (el.hidden = true)); document.getElementById("done-" + k).hidden = false; };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(code).then(ok).catch(() => { selectIt(); });
-    } else { selectIt(); }
-  });
+      navigator.clipboard.writeText(CODES[k]).then(ok).catch(() => selectIt(box));
+    } else { selectIt(box); }
+  }));
 })();
 </script>
 </body>
