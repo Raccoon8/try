@@ -67,9 +67,9 @@ a { color: var(--accent); font-weight: 700; }
 
   <section class="card">
     <h2>Step 1 · Copy a code</h2>
-    <p><b>Mix + Boost</b> (recommended). Keeps your music playing and makes the video louder. Each tap turns the video up: 2× → 3× → 4× → back to normal.</p>
+    <p><b>Mix + Slider</b> (recommended). Keeps your music playing and puts a volume slider at the bottom of the page, so you can turn the video up to 10×. Tap the bookmark again to hide or show the slider.</p>
     <div class="code" id="code-boost"></div>
-    <button class="copy" data-code="boost" type="button">Copy Mix + Boost</button>
+    <button class="copy" data-code="boost" type="button">Copy Mix + Slider</button>
     <span class="done" id="done-boost" hidden>Copied. Now do step 2.</span>
     <p class="muted">If the video goes silent after tapping it, reload the page and use plain Mix mode on that site instead.</p>
     <p><b>Mix mode</b> only. Keeps your music playing, with no volume change.</p>
@@ -81,7 +81,7 @@ a { color: var(--accent); font-weight: 700; }
   <section class="card">
     <h2>Step 2 · Save it as a bookmark</h2>
     <ol>
-      <li>On this page, tap <b>Share → Add Bookmark</b>. Name it <b>Mix + Boost</b> (or <b>Mix mode</b>) and tap <b>Save</b>.</li>
+      <li>On this page, tap <b>Share → Add Bookmark</b>. Name it <b>Mix + Slider</b> (or <b>Mix mode</b>) and tap <b>Save</b>.</li>
       <li>Tap the <b>Bookmarks</b> button (the open book), then <b>Edit</b>, then tap the bookmark you just made.</li>
       <li>Clear the address field, paste the code, and tap <b>Done</b>.</li>
     </ol>
@@ -94,7 +94,7 @@ a { color: var(--accent); font-weight: 700; }
       <li>Open the website with your video. Don't press play yet.</li>
       <li>Tap the address bar and tap your bookmark. You'll see "Mix mode on".</li>
       <li>Press play. Your music should keep going.</li>
-      <li>With Mix + Boost, tap the bookmark again to turn the video up more.</li>
+      <li>With Mix + Slider, drag the slider at the bottom to make the video louder.</li>
     </ol>
     <p class="muted">Tap it again whenever the page reloads or you open a new page. Videos embedded from another site, or copy-protected ones like Netflix, may still pause your music.</p>
   </section>
@@ -103,7 +103,7 @@ a { color: var(--accent); font-weight: 700; }
 (function () {
   const CODES = {
     mix: "javascript:(()=>{try{navigator.audioSession.type='ambient';alert('Mix mode on')}catch(e){alert('Mix mode not supported on this page')}})()",
-    boost: "javascript:(()=>{var w=window,d=document;try{navigator.audioSession.type='ambient'}catch(e){}var v=d.querySelector('video');if(!v){alert('Mix mode on. No video found to boost yet: open the video, then tap again.');return}try{if(!w.__mx||w.__mx.v!==v){var C=w.AudioContext||w.webkitAudioContext,c=new C(),s=c.createMediaElementSource(v),g=c.createGain(),l=c.createDynamicsCompressor();l.threshold.value=-3;l.knee.value=0;l.ratio.value=20;l.attack.value=.003;l.release.value=.25;s.connect(g).connect(l).connect(c.destination);w.__mx={v:v,c:c,g:g,i:0};v.addEventListener('play',function(){c.resume()})}var m=w.__mx,L=[2,3,4,1];m.g.gain.value=L[m.i];m.i=m.i>2?0:m.i+1;m.c.resume();alert('Mix mode on. Video volume '+m.g.gain.value+'x')}catch(e){alert('Mix mode on. Volume boost does not work on this site.')}})()"
+    boost: "javascript:(()=>{var w=window,d=document;try{navigator.audioSession.type='ambient'}catch(e){}var v=d.querySelector('video');if(!v){alert('Mix mode on, but no video was found on this page. Open the video first. If it still says this, the video is inside an embedded player that the slider cannot reach.');return}var P=d.getElementById('mxp');if(P){P.style.display=P.style.display=='none'?'flex':'none';return}var m=w.__mxs;try{if(!m||m.v!==v){var C=w.AudioContext||w.webkitAudioContext,c=new C(),s=c.createMediaElementSource(v),g=c.createGain(),k=c.createDynamicsCompressor();k.threshold.value=-30;k.knee.value=6;k.ratio.value=12;k.attack.value=.003;k.release.value=.25;s.connect(g).connect(k).connect(c.destination);m=w.__mxs={v:v,c:c,g:g};v.addEventListener('play',function(){c.resume()})}}catch(e){alert('Mix mode on, but this site blocks volume control.');return}m.c.resume();P=d.createElement('div');P.id='mxp';P.style.cssText='position:fixed;left:10px;right:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147483647;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:rgba(15,20,30,.92);color:white;font:600 15px -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)';var L=d.createElement('span');L.textContent='Video';var R=d.createElement('input');R.type='range';R.min='0';R.max='10';R.step='0.5';R.value=String(m.g.gain.value==1?3:m.g.gain.value);R.style.cssText='flex:1;min-width:0;height:32px;accent-color:rgb(134,163,255)';var T=d.createElement('span');T.style.cssText='min-width:42px;text-align:right;font-variant-numeric:tabular-nums';var X=d.createElement('button');X.textContent='\u00d7';X.setAttribute('aria-label','Hide');X.style.cssText='background:none;border:0;color:white;font-size:24px;line-height:1;padding:0 4px';function u(){m.g.gain.value=+R.value;T.textContent=R.value+'x';m.c.resume()}R.addEventListener('input',u);X.onclick=function(){P.style.display='none'};['touchstart','touchmove','pointerdown','click','keydown'].forEach(function(t){P.addEventListener(t,function(e){e.stopPropagation()})});P.append(L,R,T,X);d.body.appendChild(P);u()})()"
   };
   Object.keys(CODES).forEach((k) => { document.getElementById("code-" + k).textContent = CODES[k]; });
   function selectIt(box) {
