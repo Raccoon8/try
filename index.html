@@ -170,13 +170,13 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
         <label class="switch" for="balance">Video volume boost<input id="balance" type="checkbox"></label>
         <div id="volRow" class="volbox" hidden>
           <div class="slider">
-            <span>Video</span>
-            <input id="vol" type="range" min="0" max="10" step="0.5" value="3" aria-label="Video volume">
-            <span id="volVal">3x</span>
+            <span>Boost</span>
+            <input id="vol" type="range" min="0" max="100" step="1" value="80" aria-label="Video boost level">
+            <span id="volVal">80</span>
           </div>
           <div class="speeds" id="volPresets" role="group" aria-label="Volume presets"></div>
         </div>
-        <p class="hint" id="volHint">Turns the video up to 10×, and boosts quiet speech the most, so lectures sit over your music. If the video goes silent after you turn this on, reload the page and leave it off.</p>
+        <p class="hint" id="volHint">Makes voices louder and clearer so lectures sit over your music. Higher levels squeeze the sound harder, so 100 is loudest but can sound a little rough. If the video goes silent after you turn this on, reload the page and leave it off.</p>
       </div>
     </div>
   </section>
@@ -328,7 +328,14 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
   });
 
   /* ---------- video volume via Web Audio (opt-in) ---------- */
-  const VOL_PRESETS = [1, 2, 4, 6, 10];
+  const VOL_PRESETS = [["Low", 35], ["Medium", 60], ["High", 80], ["Max", 100]];
+  // Slider 0-100 -> gain: 0 is silent, 50 is 1x, 100 is 10x before compression.
+  const levelToGain = (l) => (l <= 0 ? 0 : 0.1 * Math.pow(100, l / 100));
+  function softClipCurve() {
+    const n = 2048, c = new Float32Array(n), k = 1.5;
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); }
+    return c;
+  }
   function initAudio() {
     if (ctx) return true;
     try {
@@ -336,12 +343,17 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
       const src = ctx.createMediaElementSource(vid);
+      // Voice chain: trim rumble, lift speech presence, boost, compress, make up, soft-clip, limit.
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 100;
+      const presence = ctx.createBiquadFilter(); presence.type = "peaking"; presence.frequency.value = 3000; presence.Q.value = 0.9; presence.gain.value = 5;
       gain = ctx.createGain();
-      // Limiter: lets the boost go loud without harsh clipping.
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -26; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
+      const makeup = ctx.createGain(); makeup.gain.value = 1.6;
+      const clip = ctx.createWaveShaper(); clip.curve = softClipCurve(); clip.oversample = "2x";
       const lim = ctx.createDynamicsCompressor();
-      lim.threshold.value = -30; lim.knee.value = 6; lim.ratio.value = 12;
-      lim.attack.value = 0.003; lim.release.value = 0.25;
-      src.connect(gain).connect(lim).connect(ctx.destination);
+      lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.05;
+      src.connect(hp).connect(presence).connect(gain).connect(comp).connect(makeup).connect(clip).connect(lim).connect(ctx.destination);
       ctx.resume().catch(() => {});
       return true;
     } catch (err) {
@@ -350,19 +362,19 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
     }
   }
   function setVol(v) {
-    v = Number(v);
-    if (!isFinite(v)) v = 3;
-    v = Math.max(0, Math.min(10, v));
+    v = Math.round(Number(v));
+    if (!isFinite(v)) v = 80;
+    v = Math.max(0, Math.min(100, v));
     $("vol").value = v;
-    $("volVal").textContent = v + "x";
-    if (gain) gain.gain.value = $("balance").checked ? v : 1;
-    store.set("volx", v);
+    $("volVal").textContent = v;
+    if (gain) gain.gain.value = $("balance").checked ? levelToGain(v) : 0.08;
+    store.set("boostLevel", v);
     const box = $("volPresets"); box.innerHTML = "";
-    VOL_PRESETS.forEach((p) => {
+    VOL_PRESETS.forEach(([name, lvl]) => {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "chip"; b.textContent = p + "x";
-      b.setAttribute("aria-pressed", String(Number(v) === p));
-      b.onclick = () => setVol(p);
+      b.type = "button"; b.className = "chip"; b.textContent = name;
+      b.setAttribute("aria-pressed", String(v === lvl));
+      b.onclick = () => setVol(lvl);
       box.appendChild(b);
     });
   }
@@ -381,7 +393,7 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
   $("balance").addEventListener("change", (e) => setBoost(e.target.checked));
   $("vol").addEventListener("input", (e) => setVol(e.target.value));
   // Restore last settings. Audio starts on the first tap of play (iOS needs a tap).
-  { const sv = store.get("volx"); setVol(sv === null ? 3 : sv); }
+  { const sv = store.get("boostLevel"); setVol(sv === null ? 80 : sv); }
   if (store.get("boost")) { $("balance").checked = true; $("volRow").hidden = false; }
 
   window.addEventListener("pagehide", () => savePos(true));
