@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Study Mix">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>Study Mix</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+/* Layout: one narrow column — player card on top, mix status, then the setup steps. Theater mode pins the player full-screen. */
+:root {
+  --bg: #eef1f5; --surface: #ffffff; --ink: #15202e; --muted: #5b6676; --line: #d6dce5;
+  --accent: #2f5bd3; --accent-ink: #ffffff; --accent-soft: #e3eafc;
+  --ok: #1d7f54; --ok-soft: #e1f3ea; --warn: #9a5c00; --warn-soft: #fbefdc;
+  --screen: #0b0f16;
+  --font: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e131b; --surface: #171e29; --ink: #e6ebf2; --muted: #95a0b1; --line: #263142;
+  --accent: #86a3ff; --accent-ink: #0e131b; --accent-soft: #1e2a45;
+  --ok: #5fd3a0; --ok-soft: #14302a; --warn: #f0b45a; --warn-soft: #33270f;
+  --screen: #000000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e131b; --surface: #171e29; --ink: #e6ebf2; --muted: #95a0b1; --line: #263142;
+  --accent: #86a3ff; --accent-ink: #0e131b; --accent-soft: #1e2a45;
+  --ok: #5fd3a0; --ok-soft: #14302a; --warn: #f0b45a; --warn-soft: #33270f;
+  --screen: #000000; color-scheme: dark }
+
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+.wrap { max-width: 640px; margin: 0 auto; padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h2 { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; }
+.tag { font-size: 0.85rem; color: var(--muted); margin: 0; }
+
+/* Mix status pill */
+.mix { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; }
+.mix .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+.mix.on { background: var(--ok-soft); color: var(--ok); }
+.mix.off { background: var(--warn-soft); color: var(--warn); }
+.mix span { color: var(--ink); font-weight: 500; }
+
+/* Player */
+.player { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
+.screen { position: relative; background: var(--screen); aspect-ratio: 16 / 9; max-width: 100%; display: grid; place-items: center; }
+video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; color: #c9d3e3; }
+.empty p { margin: 6px 0 0; font-size: 0.85rem; color: #8d99ad; }
+.pick { display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 0.95rem; padding: 11px 18px; border-radius: 999px; cursor: pointer; border: 0; font-family: inherit; }
+.pick:focus-within, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+
+.controls { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.seekrow { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 0.8rem; color: var(--muted); }
+.seekrow input { flex: 1; min-width: 0; }
+input[type=range] { accent-color: var(--accent); height: 28px; }
+.buttons { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.btn { background: transparent; border: 1px solid var(--line); color: var(--ink); border-radius: 999px; min-width: 52px; height: 44px; padding: 0 12px; font: 700 0.85rem var(--font); cursor: pointer; display: inline-grid; place-items: center; }
+.btn.big { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); width: 64px; height: 64px; font-size: 1.4rem; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn svg { width: 22px; height: 22px; fill: currentColor; }
+.btn.big svg { width: 28px; height: 28px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.speeds { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 5px 11px; font: 600 0.82rem var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+.resume { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--accent-soft); border-radius: 12px; padding: 8px 8px 8px 14px; font-size: 0.88rem; }
+.resume .chip { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.vol { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+.vol label.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+.vol input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.vol .hint { font-size: 0.78rem; color: var(--muted); margin: 0; }
+.vol .slider { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 0.82rem; color: var(--muted); }
+.vol .slider input { flex: 1; min-width: 0; }
+.msg { font-size: 0.85rem; color: var(--warn); margin: 0; }
+
+/* Steps */
+.steps { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+.steps ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; }
+.steps li { padding-left: 4px; }
+.steps li b { font-weight: 700; }
+.steps p { margin: 12px 0 0; font-size: 0.85rem; color: var(--muted); }
+
+/* Theater mode */
+.player.theater { position: fixed; inset: 0; z-index: 20; border-radius: 0; border: 0; background: var(--screen); color: #e6ebf2;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.player.theater .screen { flex: 1; aspect-ratio: auto; min-height: 0; }
+.player.theater .controls { --ink: #e6ebf2; --muted: #95a0b1; --line: #2a3446; color: #e6ebf2; }
+.player.theater .vol, .player.theater .resume { display: none; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Study Mix</h1>
+    <p class="tag">Your videos, with your music still playing</p>
+  </header>
+
+  <div id="mix" class="mix off"><i class="dot"></i><div id="mixText">Checking mix mode…</div></div>
+
+  <section id="player" class="player" aria-label="Video player">
+    <div class="screen">
+      <video id="vid" playsinline webkit-playsinline preload="metadata"></video>
+      <div id="empty" class="empty">
+        <div>
+          <label class="pick">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M4 5h11a2 2 0 0 1 2 2v2.5l3.3-2.2A1 1 0 0 1 22 8.1v7.8a1 1 0 0 1-1.7.8L17 14.5V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>
+            Choose a study video
+            <input id="file" class="sr" type="file" accept="video/*">
+          </label>
+          <p>Opens your Files app. Nothing is uploaded.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="row">
+        <div id="name" class="name">No video loaded</div>
+        <label class="chip" id="changeBtn" hidden style="cursor:pointer">Change video<input id="file2" class="sr" type="file" accept="video/*"></label>
+      </div>
+
+      <div id="resume" class="resume" hidden>
+        <div id="resumeText">Pick up where you left off</div>
+        <button id="resumeBtn" class="chip" type="button">Resume</button>
+      </div>
+
+      <div class="seekrow">
+        <span id="cur">0:00</span>
+        <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" disabled>
+        <span id="dur">0:00</span>
+      </div>
+
+      <div class="buttons">
+        <button id="back" class="btn" type="button" aria-label="Back 10 seconds" disabled>−10</button>
+        <button id="play" class="btn big" type="button" aria-label="Play" disabled>
+          <svg id="icoPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+          <svg id="icoPause" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        </button>
+        <button id="fwd" class="btn" type="button" aria-label="Forward 10 seconds" disabled>+10</button>
+      </div>
+
+      <div class="row">
+        <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
+        <button id="theater" class="chip" type="button" disabled>Full screen</button>
+      </div>
+
+      <p id="msg" class="msg" hidden></p>
+
+      <div class="vol">
+        <label class="switch" for="balance">Set video volume here (beta)<input id="balance" type="checkbox"></label>
+        <div class="slider" id="volRow" hidden>
+          <span>Video</span>
+          <input id="vol" type="range" min="0" max="150" value="100" aria-label="Video volume">
+          <span id="volVal">100%</span>
+        </div>
+        <p class="hint" id="volHint">Lets you make the video quieter or louder than your music. If the video goes silent after you turn this on, reload the page and leave it off.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="steps">
+    <h2>Before you press play</h2>
+    <ol>
+      <li><b>Flip the silent switch off</b> (Action button on newer iPhones). In mix mode, iOS mutes the video while silent is on.</li>
+      <li><b>Start your music</b> in Spotify or SoundCloud.</li>
+      <li><b>Come back here</b>, choose a video and press play. The music should keep going.</li>
+      <li><b>Balance the two.</b> Lower Spotify with Settings → Playback → Volume level → Quiet, or use the video volume switch above.</li>
+    </ol>
+    <p>Keep this page on screen while you watch. If you switch apps or lock the phone, the video pauses. Your spot in each video is saved on this phone, so you can resume later. To open this like an app, tap Share → Add to Home Screen in Safari.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const vid = $("vid");
+  const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+  let key = null, url = null, dragging = false, lastSave = 0, ctx = null, gain = null;
+
+  /* ---------- mix mode (Safari Audio Session API) ---------- */
+  function setMix() {
+    let ok = false;
+    try {
+      if (navigator.audioSession) {
+        navigator.audioSession.type = "ambient";
+        ok = navigator.audioSession.type === "ambient";
+      }
+    } catch (e) {}
+    const box = $("mix");
+    box.className = "mix " + (ok ? "on" : "off");
+    $("mixText").innerHTML = ok
+      ? "Mix mode on <span>· your music keeps playing</span>"
+      : "Mix mode not available <span>· update iOS, or open this page in Safari</span>";
+    return ok;
+  }
+  setMix();
+
+  /* ---------- helpers ---------- */
+  const fmt = (s) => {
+    if (!isFinite(s)) s = 0;
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+  };
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  function say(text) { const m = $("msg"); m.textContent = text || ""; m.hidden = !text; }
+  function savePos(force) {
+    if (!key || !isFinite(vid.duration)) return;
+    const now = Date.now();
+    if (!force && now - lastSave < 4000) return;
+    lastSave = now;
+    store.set("pos:" + key, vid.currentTime);
+  }
+
+  /* ---------- load a file ---------- */
+  function load(file) {
+    if (!file) return;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(file);
+    key = file.name + "|" + file.size;
+    vid.src = url;
+    vid.playbackRate = store.get("speed") || 1;
+    $("name").textContent = file.name;
+    $("empty").hidden = true;
+    $("changeBtn").hidden = false;
+    $("resume").hidden = true;
+    say("");
+    ["play", "back", "fwd", "seek", "theater"].forEach((id) => ($(id).disabled = false));
+    renderSpeeds();
+  }
+  $("file").addEventListener("change", (e) => { load(e.target.files[0]); e.target.value = ""; });
+  $("file2").addEventListener("change", (e) => { load(e.target.files[0]); e.target.value = ""; });
+
+  vid.addEventListener("loadedmetadata", () => {
+    $("dur").textContent = fmt(vid.duration);
+    const saved = store.get("pos:" + key);
+    if (saved && saved > 10 && saved < vid.duration - 10) {
+      $("resumeText").textContent = "You stopped at " + fmt(saved);
+      $("resume").hidden = false;
+      $("resumeBtn").onclick = () => { vid.currentTime = saved; $("resume").hidden = true; play(); };
+    }
+  });
+
+  /* ---------- playback ---------- */
+  function play() {
+    setMix();
+    if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
+    vid.play().then(() => say("")).catch(() => say("The video couldn't start. Try tapping play again, or pick the file again."));
+  }
+  $("play").addEventListener("click", () => (vid.paused ? play() : vid.pause()));
+  vid.addEventListener("click", () => { if (vid.src) (vid.paused ? play() : vid.pause()); });
+  $("back").addEventListener("click", () => (vid.currentTime = Math.max(0, vid.currentTime - 10)));
+  $("fwd").addEventListener("click", () => (vid.currentTime = Math.min(vid.duration || 0, vid.currentTime + 10)));
+
+  function syncPlayIcon() {
+    const p = vid.paused;
+    $("icoPlay").hidden = !p; $("icoPause").hidden = p;
+    $("play").setAttribute("aria-label", p ? "Play" : "Pause");
+  }
+  vid.addEventListener("play", () => { syncPlayIcon(); $("resume").hidden = true; });
+  vid.addEventListener("pause", () => { syncPlayIcon(); savePos(true); });
+  vid.addEventListener("ended", () => { if (key) store.set("pos:" + key, 0); });
+  vid.addEventListener("error", () => say("This file won't play here. MP4 and MOV videos work best on iPhone."));
+
+  vid.addEventListener("timeupdate", () => {
+    $("cur").textContent = fmt(vid.currentTime);
+    if (!dragging && vid.duration) $("seek").value = Math.round((vid.currentTime / vid.duration) * 1000);
+    savePos(false);
+  });
+  const seek = $("seek");
+  seek.addEventListener("input", () => {
+    dragging = true;
+    if (vid.duration) $("cur").textContent = fmt((seek.value / 1000) * vid.duration);
+  });
+  seek.addEventListener("change", () => {
+    if (vid.duration) vid.currentTime = (seek.value / 1000) * vid.duration;
+    dragging = false;
+  });
+
+  /* ---------- speed ---------- */
+  function renderSpeeds() {
+    const box = $("speeds");
+    box.innerHTML = "";
+    SPEEDS.forEach((s) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip";
+      b.textContent = s + "×";
+      b.setAttribute("aria-pressed", String(vid.playbackRate === s));
+      b.onclick = () => { vid.playbackRate = s; store.set("speed", s); renderSpeeds(); };
+      box.appendChild(b);
+    });
+  }
+  vid.addEventListener("ratechange", renderSpeeds);
+  renderSpeeds();
+
+  /* ---------- full screen (in-page, keeps mix mode) ---------- */
+  $("theater").addEventListener("click", () => {
+    const on = $("player").classList.toggle("theater");
+    $("theater").textContent = on ? "Exit full screen" : "Full screen";
+  });
+
+  /* ---------- video volume via Web Audio (opt-in) ---------- */
+  $("balance").addEventListener("change", (e) => {
+    const on = e.target.checked;
+    if (on && !ctx) {
+      try {
+        setMix();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        ctx = new AC();
+        const src = ctx.createMediaElementSource(vid);
+        gain = ctx.createGain();
+        src.connect(gain).connect(ctx.destination);
+        ctx.resume().catch(() => {});
+      } catch (err) {
+        e.target.checked = false;
+        ctx = null;
+        say("Video volume control isn't supported on this device.");
+        return;
+      }
+    }
+    if (gain) gain.gain.value = on ? $("vol").value / 100 : 1;
+    $("volRow").hidden = !on;
+  });
+  $("vol").addEventListener("input", (e) => {
+    $("volVal").textContent = e.target.value + "%";
+    if (gain) gain.gain.value = e.target.value / 100;
+  });
+
+  window.addEventListener("pagehide", () => savePos(true));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) savePos(true); });
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && vid.src && e.target === document.body) { e.preventDefault(); vid.paused ? play() : vid.pause(); }
+  });
+})();
+</script>
+
+</body>
+</html>
