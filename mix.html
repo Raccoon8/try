@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Study Mix">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>Mix Any Website</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+/* Layout: one narrow column — player card on top, mix status, then the setup steps. Theater mode pins the player full-screen. */
+:root {
+  --bg: #eef1f5; --surface: #ffffff; --ink: #15202e; --muted: #5b6676; --line: #d6dce5;
+  --accent: #2f5bd3; --accent-ink: #ffffff; --accent-soft: #e3eafc;
+  --ok: #1d7f54; --ok-soft: #e1f3ea; --warn: #9a5c00; --warn-soft: #fbefdc;
+  --screen: #0b0f16;
+  --font: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e131b; --surface: #171e29; --ink: #e6ebf2; --muted: #95a0b1; --line: #263142;
+  --accent: #86a3ff; --accent-ink: #0e131b; --accent-soft: #1e2a45;
+  --ok: #5fd3a0; --ok-soft: #14302a; --warn: #f0b45a; --warn-soft: #33270f;
+  --screen: #000000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e131b; --surface: #171e29; --ink: #e6ebf2; --muted: #95a0b1; --line: #263142;
+  --accent: #86a3ff; --accent-ink: #0e131b; --accent-soft: #1e2a45;
+  --ok: #5fd3a0; --ok-soft: #14302a; --warn: #f0b45a; --warn-soft: #33270f;
+  --screen: #000000; color-scheme: dark }
+
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+.wrap { max-width: 640px; margin: 0 auto; padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h2 { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; }
+.tag { font-size: 0.85rem; color: var(--muted); margin: 0; }
+
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.card ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; }
+.card p { margin: 0; }
+.muted { color: var(--muted); font-size: 0.88rem; }
+.code { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; word-break: break-all; user-select: all; -webkit-user-select: all; }
+.copy { align-self: flex-start; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; padding: 11px 20px; font: 700 0.95rem var(--font); cursor: pointer; }
+.copy:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.done { color: var(--ok); font-weight: 700; font-size: 0.9rem; }
+a { color: var(--accent); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Mix Any Website</h1>
+    <p class="tag"><a href="./">← Back to Study Mix</a></p>
+  </header>
+
+  <section class="card">
+    <h2>Step 1 · Copy the code</h2>
+    <div class="code" id="code"></div>
+    <button class="copy" id="copy" type="button">Copy code</button>
+    <span class="done" id="done" hidden>Copied. Now do step 2.</span>
+  </section>
+
+  <section class="card">
+    <h2>Step 2 · Save it as a bookmark</h2>
+    <ol>
+      <li>On this page, tap <b>Share → Add Bookmark</b>. Name it <b>Mix mode</b> and tap <b>Save</b>.</li>
+      <li>Tap the <b>Bookmarks</b> button (the open book), then <b>Edit</b>, then tap <b>Mix mode</b>.</li>
+      <li>Clear the address field, paste the code, and tap <b>Done</b>.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Step 3 · Use it on any site</h2>
+    <ol>
+      <li>Start your music in Spotify or SoundCloud. Silent switch off.</li>
+      <li>Open the website with your video. Don't press play yet.</li>
+      <li>Tap the address bar and tap <b>Mix mode</b> in your bookmarks. You'll see "Mix mode on".</li>
+      <li>Press play. Your music should keep going.</li>
+    </ol>
+    <p class="muted">Tap it again whenever the page reloads or you open a new page. Videos embedded from another site, or copy-protected ones like Netflix, may still pause your music.</p>
+  </section>
+</div>
+<script>
+(function () {
+  const code = "javascript:(()=>{try{navigator.audioSession.type='ambient';alert('Mix mode on')}catch(e){alert('Mix mode not supported on this page')}})()";
+  const box = document.getElementById("code");
+  box.textContent = code;
+  function selectIt() {
+    const r = document.createRange(); r.selectNodeContents(box);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  document.getElementById("copy").addEventListener("click", () => {
+    const ok = () => { document.getElementById("done").hidden = false; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(ok).catch(() => { selectIt(); });
+    } else { selectIt(); }
+  });
+})();
+</script>
+</body>
+</html>
