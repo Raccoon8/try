@@ -87,6 +87,8 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
 .vol .hint { font-size: 0.78rem; color: var(--muted); margin: 0; }
 .vol .slider { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 0.82rem; color: var(--muted); }
 .vol .slider input { flex: 1; min-width: 0; }
+.volbox { display: flex; flex-direction: column; gap: 8px; }
+#volVal { min-width: 3.2em; text-align: right; color: var(--ink); font-weight: 700; }
 .msg { font-size: 0.85rem; color: var(--warn); margin: 0; }
 
 /* Steps */
@@ -165,13 +167,16 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
       <p id="msg" class="msg" hidden></p>
 
       <div class="vol">
-        <label class="switch" for="balance">Set video volume here (beta)<input id="balance" type="checkbox"></label>
-        <div class="slider" id="volRow" hidden>
-          <span>Video</span>
-          <input id="vol" type="range" min="0" max="150" value="100" aria-label="Video volume">
-          <span id="volVal">100%</span>
+        <label class="switch" for="balance">Video volume boost<input id="balance" type="checkbox"></label>
+        <div id="volRow" class="volbox" hidden>
+          <div class="slider">
+            <span>Video</span>
+            <input id="vol" type="range" min="0" max="400" step="5" value="100" aria-label="Video volume">
+            <span id="volVal">100%</span>
+          </div>
+          <div class="speeds" id="volPresets" role="group" aria-label="Volume presets"></div>
         </div>
-        <p class="hint" id="volHint">Lets you make the video quieter or louder than your music. If the video goes silent after you turn this on, reload the page and leave it off.</p>
+        <p class="hint" id="volHint">Turns the video up to 4× louder than normal, so quiet lectures can sit over your music. A limiter keeps it from crackling at high levels. If the video goes silent after you turn this on, reload the page and leave it off.</p>
       </div>
     </div>
   </section>
@@ -265,6 +270,7 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
   /* ---------- playback ---------- */
   function play() {
     setMix();
+    if ($("balance").checked && !ctx) setBoost(true);
     if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
     vid.play().then(() => say("")).catch(() => say("The video couldn't start. Try tapping play again, or pick the file again."));
   }
@@ -321,31 +327,59 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
   });
 
   /* ---------- video volume via Web Audio (opt-in) ---------- */
-  $("balance").addEventListener("change", (e) => {
-    const on = e.target.checked;
-    if (on && !ctx) {
-      try {
-        setMix();
-        const AC = window.AudioContext || window.webkitAudioContext;
-        ctx = new AC();
-        const src = ctx.createMediaElementSource(vid);
-        gain = ctx.createGain();
-        src.connect(gain).connect(ctx.destination);
-        ctx.resume().catch(() => {});
-      } catch (err) {
-        e.target.checked = false;
-        ctx = null;
-        say("Video volume control isn't supported on this device.");
-        return;
-      }
+  const VOL_PRESETS = [100, 150, 200, 300, 400];
+  function initAudio() {
+    if (ctx) return true;
+    try {
+      setMix();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      const src = ctx.createMediaElementSource(vid);
+      gain = ctx.createGain();
+      // Limiter: lets the boost go loud without harsh clipping.
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20;
+      lim.attack.value = 0.003; lim.release.value = 0.25;
+      src.connect(gain).connect(lim).connect(ctx.destination);
+      ctx.resume().catch(() => {});
+      return true;
+    } catch (err) {
+      ctx = null; gain = null;
+      return false;
     }
-    if (gain) gain.gain.value = on ? $("vol").value / 100 : 1;
+  }
+  function setVol(v) {
+    v = Math.max(0, Math.min(400, Number(v) || 100));
+    $("vol").value = v;
+    $("volVal").textContent = v + "%";
+    if (gain) gain.gain.value = $("balance").checked ? v / 100 : 1;
+    store.set("vol", v);
+    const box = $("volPresets"); box.innerHTML = "";
+    VOL_PRESETS.forEach((p) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = p + "%";
+      b.setAttribute("aria-pressed", String(Number(v) === p));
+      b.onclick = () => setVol(p);
+      box.appendChild(b);
+    });
+  }
+  function setBoost(on) {
+    if (on && !initAudio()) {
+      $("balance").checked = false;
+      say("Video volume boost isn't supported on this device.");
+      store.set("boost", false);
+      return;
+    }
+    $("balance").checked = on;
     $("volRow").hidden = !on;
-  });
-  $("vol").addEventListener("input", (e) => {
-    $("volVal").textContent = e.target.value + "%";
-    if (gain) gain.gain.value = e.target.value / 100;
-  });
+    store.set("boost", on);
+    setVol($("vol").value);
+  }
+  $("balance").addEventListener("change", (e) => setBoost(e.target.checked));
+  $("vol").addEventListener("input", (e) => setVol(e.target.value));
+  // Restore last settings. Audio starts on the first tap of play (iOS needs a tap).
+  setVol(store.get("vol") || 100);
+  if (store.get("boost")) { $("balance").checked = true; $("volRow").hidden = false; }
 
   window.addEventListener("pagehide", () => savePos(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) savePos(true); });
