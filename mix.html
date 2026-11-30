@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -56,6 +57,9 @@ h2 { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spa
 .copy:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .done { color: var(--ok); font-weight: 700; font-size: 0.9rem; }
 a { color: var(--accent); font-weight: 700; }
+.themebtn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: 600 0.82rem var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.themebtn svg { width: 15px; height: 15px; fill: currentColor; }
+.themebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -63,6 +67,7 @@ a { color: var(--accent); font-weight: 700; }
   <header>
     <h1>Mix Any Website</h1>
     <p class="tag"><a href="./">← Back to Study Mix</a></p>
+    <button id="themeBtn" class="themebtn" type="button" aria-label="Change theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span id="themeLabel">Theme: Auto</span></button>
   </header>
 
   <section class="card">
@@ -117,6 +122,23 @@ a { color: var(--accent); font-weight: 700; }
       navigator.clipboard.writeText(CODES[k]).then(ok).catch(() => selectIt(box));
     } else { selectIt(box); }
   }));
+})();
+</script>
+<script>
+(function () {
+  var order = ["auto", "dark", "light"], names = { auto: "Auto", dark: "Dark", light: "Light" };
+  function get() { try { var t = localStorage.getItem("theme"); return order.indexOf(t) > -1 ? t : "auto"; } catch (e) { return "auto"; } }
+  function apply(t) {
+    if (t === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", t);
+    document.getElementById("themeLabel").textContent = "Theme: " + names[t];
+  }
+  apply(get());
+  document.getElementById("themeBtn").addEventListener("click", function () {
+    var t = order[(order.indexOf(get()) + 1) % order.length];
+    try { localStorage.setItem("theme", t); } catch (e) {}
+    apply(t);
+  });
 })();
 </script>
 </body>
