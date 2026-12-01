@@ -122,8 +122,10 @@ input[type=range] { accent-color: var(--accent); height: 28px; }
   background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.85) 45%);
   --ink: #f1f4f9; --muted: #b7c0ce; --line: rgba(255,255,255,0.28); color: #f1f4f9; transition: opacity 0.25s; }
 .player.theater.idle .controls { opacity: 0; pointer-events: none; }
-.player.theater .vol, .player.theater .resume, .player.theater #speeds, .player.theater #changeBtn, .player.theater .msg { display: none !important; }
-.player.theater .speedcycle { display: inline-block; }
+.player.theater .vol, .player.theater .resume, .player.theater #changeBtn, .player.theater .msg, .player.theater .diag { display: none !important; }
+.player.theater #speeds { gap: 6px; }
+.player.theater #speeds .chip { padding: 7px 12px; font-size: 0.85rem; }
+.player.theater #speeds .chip[aria-pressed="true"] { background: #86a3ff; border-color: #86a3ff; color: #0e131b; }
 .player.theater .btn.big { width: 54px; height: 54px; }
 .player.theater .name { font-size: 0.85rem; }
 html.fs-lock, html.fs-lock body { overflow: hidden; }
@@ -365,7 +367,8 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 
   function syncPlayIcon() {
     const p = vid.paused;
-    $("icoPlay").hidden = !p; $("icoPause").hidden = p;
+    // SVG elements have no .hidden property, so set the attribute itself.
+    $("icoPlay").toggleAttribute("hidden", !p); $("icoPause").toggleAttribute("hidden", p);
     $("play").setAttribute("aria-label", p ? "Play" : "Pause");
   }
   vid.addEventListener("play", () => { syncPlayIcon(); $("resume").hidden = true; });
