@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plain Player Test</title>
+<style>
+  body { margin: 0; padding: 16px; font: 16px -apple-system, system-ui, sans-serif; background: #111; color: #eee; }
+  video { width: 100%; background: #000; display: block; margin: 12px 0; }
+  button { font: inherit; padding: 8px 12px; margin: 4px 4px 0 0; border-radius: 999px; border: 1px solid #555; background: #222; color: #eee; }
+  button.on { background: #86a3ff; color: #111; border-color: #86a3ff; }
+  p { color: #aaa; font-size: 14px; }
+  a { color: #86a3ff; }
+</style>
+</head>
+<body>
+<h1 style="font-size:20px;margin:0">Plain player test</h1>
+<p>No mix mode, no boost, nothing extra. Just Safari playing your file. <a href="./">Back to Study Mix</a></p>
+<input type="file" id="f" accept="video/*">
+<video id="v" controls playsinline preload="metadata"></video>
+<div id="speeds"></div>
+<p id="info"></p>
+<script>
+  var v = document.getElementById("v"), sp = [1, 1.25, 1.5, 1.75, 2];
+  document.getElementById("f").onchange = function (e) {
+    var file = e.target.files[0]; if (!file) return;
+    v.src = URL.createObjectURL(file);
+    v.onloadedmetadata = function () {
+      document.getElementById("info").textContent = file.name + " · " + v.videoWidth + "×" + v.videoHeight + " · " + (file.size / 1e6).toFixed(0) + " MB · " + Math.round(v.duration / 60) + " min";
+    };
+  };
+  function draw() {
+    var box = document.getElementById("speeds"); box.innerHTML = "";
+    sp.forEach(function (s) {
+      var b = document.createElement("button"); b.textContent = s + "×";
+      if (v.playbackRate === s) b.className = "on";
+      b.onclick = function () { v.playbackRate = s; v.defaultPlaybackRate = s; draw(); };
+      box.appendChild(b);
+    });
+  }
+  v.onratechange = draw; draw();
+</script>
+</body>
+</html>
