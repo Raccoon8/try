@@ -53,6 +53,14 @@ h2 { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spa
 .mix.on { background: var(--ok-soft); color: var(--ok); }
 .mix.off { background: var(--warn-soft); color: var(--warn); }
 .mix span { color: var(--ink); font-weight: 500; }
+.mix > div { flex: 1; min-width: 0; }
+.mixbtn { flex: none; color: var(--ink); }
+.mix.paused { background: var(--accent-soft); color: var(--accent); }
+.diag { font-size: 0.82rem; color: var(--muted); }
+.diag summary { cursor: pointer; font-weight: 600; }
+.diag dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+.diag dt { color: var(--muted); }
+.diag dd { margin: 0; color: var(--ink); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 
 /* Player */
 .player { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
@@ -135,7 +143,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
     <button id="themeBtn" class="themebtn" type="button" aria-label="Change theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span id="themeLabel">Theme: Auto</span></button>
   </header>
 
-  <div id="mix" class="mix off"><i class="dot"></i><div id="mixText">Checking mix mode…</div></div>
+  <div id="mix" class="mix off"><i class="dot"></i><div id="mixText">Checking mix mode…</div><button id="mixToggle" class="chip mixbtn" type="button" hidden>Turn off</button></div>
 
   <section id="player" class="player" aria-label="Video player">
     <div class="screen">
@@ -186,6 +194,19 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
 
       <p id="msg" class="msg" hidden></p>
 
+      <details class="diag" id="diag">
+        <summary>Playback info</summary>
+        <dl>
+          <dt>Video size</dt><dd id="dRes">–</dd>
+          <dt>Frame rate</dt><dd id="dFps">play to measure</dd>
+          <dt>Smoothness</dt><dd id="dDrop">play to measure</dd>
+          <dt>File</dt><dd id="dFile">–</dd>
+          <dt>Speed</dt><dd id="dSpeed">–</dd>
+          <dt>Mix mode · boost</dt><dd id="dModes">–</dd>
+          <dt>Device</dt><dd id="dUa">–</dd>
+        </dl>
+      </details>
+
       <div class="vol">
         <label class="switch" for="balance">Video volume boost<input id="balance" type="checkbox"></label>
         <div id="volRow" class="volbox" hidden>
@@ -221,22 +242,43 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   let key = null, url = null, dragging = false, lastSave = 0, curFile = null;
 
   /* ---------- mix mode (Safari Audio Session API) ---------- */
+  let mixWanted = true;
+  try { mixWanted = localStorage.getItem("mixOff") !== "1"; } catch (e) {}
   function setMix() {
+    const supported = !!navigator.audioSession;
     let ok = false;
     try {
-      if (navigator.audioSession) {
-        navigator.audioSession.type = "ambient";
-        ok = navigator.audioSession.type === "ambient";
+      if (supported) {
+        navigator.audioSession.type = mixWanted ? "ambient" : "auto";
+        ok = mixWanted && navigator.audioSession.type === "ambient";
       }
     } catch (e) {}
     const box = $("mix");
-    box.className = "mix " + (ok ? "on" : "off");
-    $("mixText").innerHTML = ok
-      ? "Mix mode on <span>· your music keeps playing</span>"
-      : "Mix mode not available <span>· update iOS, or open this page in Safari</span>";
+    $("mixToggle").hidden = !supported;
+    $("mixToggle").textContent = mixWanted ? "Turn off" : "Turn on";
+    if (!supported) {
+      box.className = "mix off";
+      $("mixText").innerHTML = "Mix mode not available <span>· update iOS, or open this page in Safari</span>";
+    } else if (!mixWanted) {
+      box.className = "mix paused";
+      $("mixText").innerHTML = "Mix mode off <span>· the video will pause your music</span>";
+    } else {
+      box.className = "mix " + (ok ? "on" : "off");
+      $("mixText").innerHTML = ok
+        ? "Mix mode on <span>· your music keeps playing</span>"
+        : "Mix mode not available <span>· update iOS, or open this page in Safari</span>";
+    }
     return ok;
   }
   setMix();
+  $("mixToggle").addEventListener("click", () => {
+    mixWanted = !mixWanted;
+    try { localStorage.setItem("mixOff", mixWanted ? "0" : "1"); } catch (e) {}
+    const wasPlaying = !vid.paused;
+    if (wasPlaying) vid.pause();
+    setMix();
+    say(wasPlaying ? "Mix mode changed. Tap play to continue." : "");
+  });
 
   /* ---------- helpers ---------- */
   const fmt = (s) => {
@@ -567,6 +609,40 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   renderLevels();
   $("balance").checked = boostOn;
   $("volRow").hidden = !boostOn;
+
+  /* ---------- playback info (for troubleshooting lag) ---------- */
+  let fpsStart = null, fpsVal = null, dropBase = null;
+  function frameTick(now, meta) {
+    if (!fpsStart || meta.mediaTime < fpsStart.t) fpsStart = { t: meta.mediaTime, f: meta.presentedFrames };
+    const dt = meta.mediaTime - fpsStart.t;
+    if (dt > 2) { fpsVal = (meta.presentedFrames - fpsStart.f) / dt; fpsStart = { t: meta.mediaTime, f: meta.presentedFrames }; }
+    if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(frameTick);
+  }
+  if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(frameTick);
+  vid.addEventListener("seeking", () => { fpsStart = null; });
+  vid.addEventListener("ratechange", () => { fpsStart = null; dropBase = null; });
+  function mb(n) { return n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + " MB"; }
+  function updateDiag() {
+    if (!$("diag").open) return;
+    $("dRes").textContent = vid.videoWidth ? vid.videoWidth + " × " + vid.videoHeight : "–";
+    $("dFps").textContent = fpsVal ? Math.round(fpsVal) + " frames per second (source)" : "play to measure";
+    const q = vid.getVideoPlaybackQuality ? vid.getVideoPlaybackQuality() : null;
+    if (q && !vid.paused) {
+      if (!dropBase) dropBase = { d: q.droppedVideoFrames, t: q.totalVideoFrames };
+      const d = q.droppedVideoFrames - dropBase.d, t = q.totalVideoFrames - dropBase.t;
+      $("dDrop").textContent = t > 0 ? d + " of " + t + " frames dropped at this speed" : "measuring…";
+    }
+    if (curFile) {
+      const mbps = vid.duration ? (curFile.size * 8 / vid.duration / 1e6).toFixed(1) + " Mbps" : "";
+      $("dFile").textContent = [curFile.type || "unknown type", mb(curFile.size), fmt(vid.duration), mbps].filter(Boolean).join(" · ");
+    }
+    $("dSpeed").textContent = vid.playbackRate + "×";
+    $("dModes").textContent = (mixWanted ? "mix on" : "mix off") + " · " + (typeof boostReady !== "undefined" && boostReady ? "boost on" : "boost off");
+    const m = navigator.userAgent.match(/(iPhone|iPad).*? OS ([0-9_]+)/);
+    $("dUa").textContent = m ? m[1] + " · iOS " + m[2].replace(/_/g, ".") : navigator.platform || "unknown";
+  }
+  setInterval(updateDiag, 1000);
+  $("diag").addEventListener("toggle", updateDiag);
 
   window.addEventListener("pagehide", () => savePos(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) savePos(true); });
