@@ -202,21 +202,23 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
           <dt>Smoothness</dt><dd id="dDrop">play to measure</dd>
           <dt>File</dt><dd id="dFile">–</dd>
           <dt>Speed</dt><dd id="dSpeed">–</dd>
-          <dt>Mix mode · boost</dt><dd id="dModes">–</dd>
+          <dt>Modes</dt><dd id="dModes">–</dd>
           <dt>Device</dt><dd id="dUa">–</dd>
         </dl>
       </details>
 
       <div class="vol">
+        <label class="switch" for="smooth">Smooth playback<input id="smooth" type="checkbox"></label>
+        <p class="hint" id="smoothHint">Makes a lighter copy of the video on your phone so faster speeds don't lag. It takes a few minutes per video the first time, then it's remembered. Nothing is uploaded.</p>
         <label class="switch" for="balance">Video volume boost<input id="balance" type="checkbox"></label>
         <div id="volRow" class="volbox" hidden>
           <div class="speeds" id="volPresets" role="group" aria-label="Boost level"></div>
-          <div id="prep" class="prep" hidden>
+        </div>
+        <div id="prep" class="prep" hidden>
             <div class="bar"><i id="prepBar"></i></div>
             <span id="prepText">Getting ready…</span>
           </div>
-        </div>
-        <p class="hint" id="volHint">Makes a louder, clearer copy of the video's sound on your phone and plays it in sync, so speeding up stays smooth. The first time needs a one-time 32 MB download, and each video takes a minute or two to prepare. After that it's remembered. Nothing is uploaded.</p>
+        <p class="hint" id="volHint">Makes a louder, clearer copy of the video's sound. Both options need a one-time 32 MB download the first time you use them.</p>
       </div>
     </div>
   </section>
@@ -307,7 +309,10 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
     url = URL.createObjectURL(file);
     key = file.name + "|" + file.size;
     curFile = file;
-    detachBoost();
+    prepJob++;
+    detachAudio();
+    showPrep(false);
+    if (lightURL) { URL.revokeObjectURL(lightURL); lightURL = null; lightKey = null; }
     vid.src = url;
     const sp = store.get("speed") || 1;
     vid.defaultPlaybackRate = sp; vid.playbackRate = sp;
@@ -318,13 +323,15 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
     say("");
     ["play", "back", "fwd", "seek", "theater"].forEach((id) => ($(id).disabled = false));
     renderSpeeds();
-    if (boostOn) ensureBoost();
+    prepare();
   }
   $("file").addEventListener("change", (e) => { load(e.target.files[0]); e.target.value = ""; });
   $("file2").addEventListener("change", (e) => { load(e.target.files[0]); e.target.value = ""; });
 
+  let swapping = false;
   vid.addEventListener("loadedmetadata", () => {
     $("dur").textContent = fmt(vid.duration);
+    if (swapping) return;
     const saved = store.get("pos:" + key);
     if (saved && saved > 10 && saved < vid.duration - 10) {
       $("resumeText").textContent = "You stopped at " + fmt(saved);
@@ -336,7 +343,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   /* ---------- playback ---------- */
   function play() {
     setMix();
-    if (boostReady) {
+    if (sepAudio) {
       syncAud(true); setAudRate();
       aud.play().catch(() => {});
     }
@@ -436,7 +443,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
   const LEVELS = [["Low", 11], ["Medium", 16], ["High", 18], ["Max", 20], ["Extra", 24]];
   let level = store.get("boostDrive");
   if (!LEVELS.some((l) => l[1] === level)) level = 18;
-  let boostOn = !!store.get("boost"), boostReady = false, boostURL = null, prepJob = 0;
+  let boostOn = !!store.get("boost"), sepAudio = false, boostURL = null, prepJob = 0;
   const aud = document.createElement("audio");
   aud.setAttribute("playsinline", ""); aud.preload = "auto"; aud.hidden = true;
   document.body.appendChild(aud);
@@ -447,40 +454,41 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
     aud.playbackRate = vid.playbackRate;
   }
   function syncAud(force) {
-    if (!boostReady) return;
+    if (!sepAudio) return;
     if (force || Math.abs(aud.currentTime - vid.currentTime) > 0.3) {
       try { aud.currentTime = vid.currentTime; } catch (e) {}
     }
   }
-  vid.addEventListener("pause", () => { if (boostReady) aud.pause(); });
+  vid.addEventListener("pause", () => { if (sepAudio) aud.pause(); });
   vid.addEventListener("ended", () => aud.pause());
   vid.addEventListener("seeking", () => syncAud(true));
   vid.addEventListener("timeupdate", () => { if (!vid.paused) syncAud(false); });
-  vid.addEventListener("waiting", () => { if (boostReady) aud.pause(); });
+  vid.addEventListener("waiting", () => { if (sepAudio) aud.pause(); });
   vid.addEventListener("playing", () => {
-    if (boostReady && aud.paused) { syncAud(true); aud.play().catch(() => {}); }
+    if (sepAudio && aud.paused) { syncAud(true); aud.play().catch(() => {}); }
   });
   vid.addEventListener("ratechange", setAudRate);
 
-  function detachBoost() {
-    prepJob++;
-    boostReady = false;
+  let audioFor = null;
+  function detachAudio() {
+    sepAudio = false;
+    audioFor = null;
     aud.pause();
     aud.removeAttribute("src");
     try { aud.load(); } catch (e) {}
     if (boostURL) { URL.revokeObjectURL(boostURL); boostURL = null; }
     vid.muted = false;
-    showPrep(false);
   }
-  function attachBoost(blob) {
+  function attachAudio(blob, tag) {
+    audioFor = tag;
     boostURL = URL.createObjectURL(blob);
     aud.src = boostURL;
     setAudRate();
-    boostReady = true;
+    sepAudio = true;
     vid.muted = true;
     if (!vid.paused) {
       syncAud(true);
-      aud.play().catch(() => { vid.pause(); say("Boosted sound is ready. Tap play."); });
+      aud.play().catch(() => { vid.pause(); say("Sound is ready. Tap play."); });
     }
   }
   function showPrep(on, p, text) {
@@ -525,7 +533,9 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
           c.onsuccess = () => { const cur = c.result; if (cur) { items.push([cur.key, cur.value.t]); cur.continue(); } else res(items); };
           c.onerror = () => res(items);
         });
-        all.sort((a, b) => b[1] - a[1]).slice(8).forEach(([k2]) => st.delete(k2));
+        all.sort((a, b) => b[1] - a[1]);
+        const vids = all.filter(([k2]) => String(k2).endsWith("|v")), others = all.filter(([k2]) => !String(k2).endsWith("|v"));
+        vids.slice(2).concat(others.slice(10)).forEach(([k2]) => st.delete(k2));
       } catch (e) {}
     }
   };
@@ -539,23 +549,32 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
       document.head.appendChild(sc);
     });
   }
-  async function makeBoosted(file, drive, onProg) {
-    onProg(-1, "Getting the booster ready. The first time downloads 32 MB…");
+  async function makeAudio(file, drive, onProg) {
+    const what = drive ? "Making the sound louder… " : "Getting the sound ready… ";
+    onProg(-1, "Getting ready. The first time downloads 32 MB…");
     await loadFFmpeg();
     const ff = new FFmpegWASM.FFmpeg();
     ff.on("progress", ({ progress }) => {
-      if (progress >= 0 && progress <= 1) onProg(progress, "Making the sound louder… " + Math.round(progress * 100) + "%");
+      if (progress >= 0 && progress <= 1) onProg(progress, what + Math.round(progress * 100) + "%");
     });
     const base = new URL("ffmpeg/", location.href).href;
     try {
       await ff.load({ coreURL: base + "ffmpeg-core.js", wasmURL: base + "ffmpeg-core.wasm" });
-      onProg(0, "Making the sound louder… 0%");
+      onProg(0, what + "0%");
       await ff.createDir("/in");
       await ff.mount("WORKERFS", { files: [file] }, "/in");
       const af = "highpass=f=100,equalizer=f=3000:t=q:w=0.9:g=5,volume=12dB," +
         "acompressor=threshold=-26dB:ratio=4:attack=5:release=200:makeup=1.6," +
         "volume=" + drive + "dB,asoftclip=type=tanh,alimiter=limit=0.9:attack=2:release=40:level=false";
-      const code = await ff.exec(["-i", "/in/" + file.name, "-vn", "-af", af, "-ac", "1", "-ar", "44100", "-c:a", "aac", "-b:a", "96k", "out.m4a"]);
+      const input = "/in/" + file.name;
+      let code;
+      if (drive) {
+        code = await ff.exec(["-i", input, "-vn", "-af", af, "-ac", "1", "-ar", "44100", "-c:a", "aac", "-b:a", "96k", "out.m4a"]);
+      } else {
+        // Normal volume: copy the sound as it is, or re-encode it if it can't be copied.
+        code = await ff.exec(["-i", input, "-vn", "-c:a", "copy", "out.m4a"]);
+        if (code !== 0) code = await ff.exec(["-y", "-i", input, "-vn", "-c:a", "aac", "-b:a", "128k", "out.m4a"]);
+      }
       if (code !== 0) throw new Error("ffmpeg " + code);
       const data = await ff.readFile("out.m4a");
       return new Blob([data.buffer], { type: "audio/mp4" });
@@ -563,25 +582,107 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
       try { ff.terminate(); } catch (e) {}
     }
   }
-  async function ensureBoost() {
-    if (!boostOn || !curFile) return;
-    detachBoost();
-    const job = prepJob, k = key + "|" + level, file = curFile;
-    showPrep(true, -1, "Checking for saved boosted sound…");
-    let blob = await cache.get(k);
-    if (job !== prepJob) return;
-    if (!blob) {
-      try {
-        blob = await makeBoosted(file, level, (p, text) => { if (job === prepJob) showPrep(true, p, text); });
-      } catch (e) {
-        if (job === prepJob) { showPrep(false); say("Couldn't boost this video's sound, so it plays at normal volume. Check your connection for the first-time download, or try another video."); }
-        return;
-      }
+  /* ---------- smooth copy of the picture ---------- */
+  let smoothOn = store.get("smooth");
+  if (smoothOn === null) smoothOn = true;
+  const canSmooth = typeof VideoDecoder !== "undefined" && typeof VideoEncoder !== "undefined" &&
+    typeof VideoFrame !== "undefined" && typeof OffscreenCanvas !== "undefined";
+  let lightURL = null, lightKey = null;
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const sc = document.createElement("script");
+      sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error("load " + src));
+      document.head.appendChild(sc);
+    });
+  }
+  async function loadSmoothLibs() {
+    if (window.StudySmooth) return;
+    await loadScript("lib/mp4box.all.min.js");
+    await loadScript("lib/mp4-muxer.js");
+    await loadScript("lib/smooth.js");
+  }
+  function swapVideo(newURL) {
+    const t = vid.currentTime, playing = !vid.paused && !vid.ended;
+    swapping = true;
+    vid.src = newURL;
+    vid.addEventListener("loadedmetadata", function h() {
+      vid.removeEventListener("loadedmetadata", h);
+      try { vid.currentTime = t; } catch (e) {}
+      vid.playbackRate = vid.defaultPlaybackRate;
+      swapping = false;
+      if (playing) vid.play().catch(() => {});
+    });
+  }
+  function useOriginalVideo() {
+    if (!lightURL) return;
+    URL.revokeObjectURL(lightURL); lightURL = null; lightKey = null;
+    swapVideo(url);
+  }
+  function eta(t0, p) {
+    if (p < 0.03) return "";
+    const left = ((performance.now() - t0) / p) * (1 - p) / 60000;
+    return left < 1 ? " · under a minute left" : " · about " + Math.round(left) + " min left";
+  }
+
+  /* Decide what plays: original or smooth picture, and original, plain or boosted sound. */
+  async function prepare() {
+    const job = ++prepJob;
+    showPrep(false);
+    if (!curFile) return;
+    const file = curFile, k = key;
+    const wantLight = smoothOn && canSmooth;
+    const drive = boostOn ? level : 0;
+    const wantAudio = boostOn || wantLight;
+    const audioTag = k + "|a" + drive;
+
+    if (!wantLight || lightKey !== k) useOriginalVideo();
+    if (!wantAudio) { detachAudio(); return; }
+
+    if (audioFor !== audioTag) {
+      detachAudio();
+      showPrep(true, -1, "Checking for saved sound…");
+      let blob = await cache.get(audioTag);
       if (job !== prepJob) return;
-      cache.put(k, blob);
+      if (!blob) {
+        try {
+          blob = await makeAudio(file, drive, (p, text) => { if (job === prepJob) showPrep(true, p, text); });
+        } catch (e) {
+          if (job === prepJob) { showPrep(false); say("Couldn't prepare this video's sound, so it plays as is. Check your connection for the first-time download, or try another video."); }
+          return;
+        }
+        if (job !== prepJob) return;
+        cache.put(audioTag, blob);
+      }
+      attachAudio(blob, audioTag);
+    }
+
+    if (wantLight && lightKey !== k) {
+      showPrep(true, -1, "Checking for a saved smooth copy…");
+      let blob = await cache.get(k + "|v");
+      if (job !== prepJob) return;
+      if (!blob) {
+        const t0 = performance.now();
+        try {
+          await loadSmoothLibs();
+          showPrep(true, 0, "Making a smooth copy… 0%");
+          blob = await StudySmooth.makeSmoothVideo(file,
+            (p) => { if (job === prepJob) showPrep(true, p, "Making a smooth copy… " + Math.round(p * 100) + "%" + eta(t0, p)); },
+            () => job !== prepJob);
+        } catch (e) {
+          if (job === prepJob) {
+            showPrep(false);
+            const m = (e && e.message) || "unknown error";
+            if (m !== "cancelled") say("Couldn't make a smooth copy of this video, so it plays as is. (" + m + ")");
+          }
+          return;
+        }
+        if (job !== prepJob) return;
+        cache.put(k + "|v", blob);
+      }
+      lightURL = URL.createObjectURL(blob); lightKey = k;
+      swapVideo(lightURL);
     }
     showPrep(false);
-    attachBoost(blob);
   }
 
   function renderLevels() {
@@ -593,7 +694,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
       b.onclick = () => {
         if (level === d) return;
         level = d; store.set("boostDrive", d); renderLevels();
-        if (boostOn) ensureBoost();
+        if (boostOn) prepare();
       };
       box.appendChild(b);
     });
@@ -603,7 +704,19 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
     store.set("boost", on);
     $("balance").checked = on;
     $("volRow").hidden = !on;
-    if (on) ensureBoost(); else detachBoost();
+    prepare();
+  }
+  function setSmooth(on) {
+    smoothOn = on;
+    store.set("smooth", on);
+    $("smooth").checked = on;
+    prepare();
+  }
+  $("smooth").addEventListener("change", (e) => setSmooth(e.target.checked));
+  $("smooth").checked = smoothOn && canSmooth;
+  if (!canSmooth) {
+    $("smooth").disabled = true;
+    $("smoothHint").textContent = "Smooth playback needs iOS 16.4 or newer.";
   }
   $("balance").addEventListener("change", (e) => setBoost(e.target.checked));
   renderLevels();
@@ -637,7 +750,7 @@ html.fs-lock, html.fs-lock body { overflow: hidden; }
       $("dFile").textContent = [curFile.type || "unknown type", mb(curFile.size), fmt(vid.duration), mbps].filter(Boolean).join(" · ");
     }
     $("dSpeed").textContent = vid.playbackRate + "×";
-    $("dModes").textContent = (mixWanted ? "mix on" : "mix off") + " · " + (typeof boostReady !== "undefined" && boostReady ? "boost on" : "boost off");
+    $("dModes").textContent = (mixWanted ? "mix on" : "mix off") + " · " + (boostOn ? "boost on" : "boost off") + " · " + (lightURL ? "smooth copy" : "original video");
     const m = navigator.userAgent.match(/(iPhone|iPad).*? OS ([0-9_]+)/);
     $("dUa").textContent = m ? m[1] + " · iOS " + m[2].replace(/_/g, ".") : navigator.platform || "unknown";
   }
